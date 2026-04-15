@@ -14,10 +14,7 @@ import re
 import json
 import asyncio
 from UserControl import UserControl
-<<<<<<< HEAD
-=======
 from DroneSquare import fly_square
->>>>>>> 9c9051e78e657871a7f500e61e392a1ffe9f6c51
 
 async def main():
     DroneController = UserControl()
