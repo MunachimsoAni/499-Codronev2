@@ -1,15 +1,59 @@
-14:27:03:997 [INFO] Connecting to simulation server at 127.0.0.1
-14:27:04:005 [INFO] Connection opened.
-14:27:04:006 [INFO] Started the pub-sub topic receiving thread.
-14:27:04:006 [INFO] Loading scene config: scene_basic_drone.jsonc
-14:27:04:011 [ERROR] Exception occurred: [Errno 2] No such file or directory: 'sim_config/scene_basic_drone.jsonc'
-Traceback (most recent call last):
-  File "c:\Users\Ncburton\Desktop\Student Files\499 Projects\499-Codrone-Sim\sdk\ProjectAirSim\client\python\example_user_scripts\hello_drone.py", line 28, in main
-    world = World(client, "scene_basic_drone.jsonc", delay_after_load_sec=2)
-  File "C:\Users\Ncburton\Desktop\Student Files\499 Projects\499-Codrone-Sim\sdk\ProjectAirSim\client\python\projectairsim\src\projectairsim\world.py", line 63, in __init__
-    config_loaded, config_paths = load_scene_config_as_dict(
-  File "C:\Users\Ncburton\Desktop\Student Files\499 Projects\499-Codrone-Sim\sdk\ProjectAirSim\client\python\projectairsim\src\projectairsim\utils.py", line 495, in load_scene_config_as_dict
-    with open(total_path) as f:
-FileNotFoundError: [Errno 2] No such file or directory: 'sim_config/scene_basic_drone.jsonc'
-14:27:04:019 [INFO] Disconnecting from simulation server...
-14:27:04:053 [INFO] Disconnected.
+11:33:27:669 [INFO] Connecting to simulation server at 127.0.0.1
+11:33:27:682 [INFO] Connection opened.
+11:33:27:683 [INFO] Started the pub-sub topic receiving thread.
+11:33:27:685 [INFO] Loading scene config: c:\Users\Ncburton\Desktop\499-Codrone-Sim\sdk\client\sim_config\BasicArenaDrone.jsonc
+11:33:28:475 [INFO] Getting the list of available topic info from the sim server...
+11:33:28:490 [INFO] Successfully received topic info list.
+11:33:30:496 [INFO] World object updated for the loaded scene '/Sim/SceneBasicDrone'. Note: Any previous Drone object instances may no longer be valid.
+11:33:30:498 [INFO] Trajectory 'null_trajectory' imported successfully.
+11:33:30:499 [INFO] Initalizing Drone 'Drone1'...
+11:33:30:499 [INFO] -------------------------------------------------
+11:33:30:500 [INFO] The following topics can be subscribed to for robot 'Drone1':
+11:33:30:501 [INFO]     sensors["Chase"]["scene_camera"]
+11:33:30:501 [INFO]     sensors["Chase"]["scene_camera_info"]
+11:33:30:503 [INFO]     sensors["DownCamera"]["scene_camera"]
+11:33:30:504 [INFO]     sensors["DownCamera"]["scene_camera_info"]
+11:33:30:504 [INFO]     sensors["DownCamera"]["depth_camera"]
+11:33:30:505 [INFO]     sensors["DownCamera"]["depth_camera_info"]
+11:33:30:505 [INFO]     sensors["IMU1"]["imu_kinematics"]
+11:33:30:506 [INFO]     sensors["GPS"]["gps"]
+11:33:30:506 [INFO]     sensors["Barometer"]["barometer"]
+11:33:30:507 [INFO]     sensors["Magnetometer"]["magnetometer"]
+11:33:30:507 [INFO]     sensors["FrontRange"]["distance_sensor"]
+11:33:30:507 [INFO]     sensors["BottomRange"]["distance_sensor"]
+11:33:30:508 [INFO]     robot_info["actual_pose"]
+11:33:30:509 [INFO]     robot_info["collision_info"]
+11:33:30:509 [INFO]     robot_info["rotor_info"]
+11:33:30:510 [INFO] -------------------------------------------------
+11:33:30:511 [INFO] Drone 'Drone1' initialized for World scene '/Sim/SceneBasicDrone'
+11:33:30:518 [INFO] Connected to AirSim with run number: 31
+11:33:30:533 [INFO] takeoff_async: starting
+11:33:33:269 [INFO] takeoff_async: completed
+11:33:33:769 [INFO] Drone State at Fri Apr 10 11:33:33 2026:
+  Position  -> N: -0.000, E: -0.000, D: -1.551
+  Orientation -> W: 1.000, X: 0.000, Y: 0.000, Z: 0.000
+  Range -> Front: n/a cm, Bottom: n/a cm
+11:33:35:460 [INFO] Move-Forward Invoked
+11:33:37:478 [INFO] Move-Forward Completed
+11:33:37:975 [INFO] Drone State at Fri Apr 10 11:33:37 2026:
+  Position  -> N: 5.995, E: 0.000, D: -2.630
+  Orientation -> W: 1.000, X: -0.000, Y: -0.031, Z: -0.000
+  Range -> Front: n/a cm, Bottom: n/a cm
+11:33:39:669 [INFO] State Polling: Started
+11:33:40:168 [INFO] Drone State at Fri Apr 10 11:33:40 2026:
+  Position  -> N: 7.364, E: 0.000, D: -2.577
+  Orientation -> W: 1.000, X: -0.000, Y: -0.004, Z: -0.000
+  Range -> Front: n/a cm, Bottom: n/a cm
+11:33:41:184 [INFO] State Polling: Completed
+11:33:41:870 [INFO] land_async: starting
+11:33:54:358 [INFO] land_async: completed
+11:33:54:851 [INFO] Drone State at Fri Apr 10 11:33:54 2026:
+  Position  -> N: 6.420, E: -0.000, D: -0.293
+  Orientation -> W: 1.000, X: 0.000, Y: 0.000, Z: 0.000
+  Range -> Front: n/a cm, Bottom: n/a cm
+11:33:56:555 [INFO] Closing User Control
+11:33:56:557 [INFO] Run number 31, has been closed and saved. Thank you.
+11:33:56:560 [INFO] Disconnecting from simulation server...
+11:33:56:583 [INFO] Disconnected.
+11:33:56:584 [INFO] User Control Closed Successfully.
+11:33:56:584 [INFO] Run number 32 has been closed and saved to c:\Users\Ncburton\Desktop\499-Codrone-Sim\runs\RunCommands\Run_31_Commands.csv and c:\Users\Ncburton\Desktop\499-Codrone-Sim\runs\RunTelemetry\Run_31_Telemetry.csv. Thank you.

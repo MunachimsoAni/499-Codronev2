@@ -1,3 +1,4 @@
+
 {
   "id": "SceneBasicDrone",
   "actors": [
@@ -5,14 +6,10 @@
       "type": "robot",
       "name": "Drone1",
       "origin": {
-<<<<<<< HEAD
-        "xyz": "-1.0 8.0 -4.0",
-=======
-        "xyz": "0,0,0",
->>>>>>> 9c9051e78e657871a7f500e61e392a1ffe9f6c51
+        "xyz": "0 0 0",
         "rpy-deg": "0 0 0"
       },
-      "robot-config": "robot_quadrotor_fastphysics_chase.jsonc"
+      "robot-config": "robot_quadrotor_fastphysics.jsonc"
     }
   ],
   "clock": {
