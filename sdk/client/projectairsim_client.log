@@ -1,4 +1,4 @@
-15:48:34:466 [INFO] Connecting to simulation server at 127.0.0.1
-15:48:34:474 [INFO] Connection opened.
-15:48:34:476 [INFO] Started the pub-sub topic receiving thread.
-15:48:34:476 [INFO] Loading scene config: C:\Users\Ncburton\Desktop\499-Codrone-Sim\sdk\client\sim_config\BasicArenaDrone.jsonc
+15:23:06:953 [INFO] Connecting to simulation server at 127.0.0.1
+15:23:06:961 [INFO] Connection opened.
+15:23:06:961 [INFO] Started the pub-sub topic receiving thread.
+15:23:06:963 [INFO] Loading scene config: C:\Users\Ncburton\Desktop\499-Codrone-Sim\sdk\client\sim_config\BasicArenaDrone.jsonc

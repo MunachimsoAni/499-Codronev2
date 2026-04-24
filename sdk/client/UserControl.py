@@ -7,6 +7,7 @@ import asyncio
 import math
 import numpy as np
 import threading
+from scipy.spatial.transform import Rotation
 
 from projectairsim import ProjectAirSimClient, Drone, World
 from projectairsim.utils import projectairsim_log
@@ -60,9 +61,15 @@ class UserControl:
         ##Drone Data
         self.latest_pose = None
         self.collision = False
-        self.safeCollisionObjects = ["StaticMeshActor1"]
+        self.collision_Count = 0
+        self.collision_objects = []
+        
 
         ##setup for drone lidar
+        self.avoidance_active = False
+        self.last_avoidance_time = 0
+        self.abort_mission = False
+        self.Lidar_loop= None
         self.duration = duration
         self.num_points = 0
         self.is_start_time_initialized = False
@@ -76,7 +83,8 @@ class UserControl:
         self.timer_thread = threading.Thread(
             target=self.repeat_timer_callback, args=(self.timer_callback, 0.1)
         )
-
+        self.Obstacle_detection_threshold = 3.0
+        self.lidar_zones = None
         self.Kill_z_up = -100
         self.kill_z_down = 0.5
 
@@ -166,10 +174,11 @@ class UserControl:
         )
 
         self.client.subscribe(
-            self.drone.sensors["lidar1"]["lidar"],
+            self.drone.sensors["Lidar1"]["lidar"],
             # Square Path
             lambda _, lidar_msg:self.lidar_callback(lidar_msg),
-        )    
+        )
+        self.Lidar_loop = asyncio.get_event_loop()    
 
     def _load_maps_config(self):
         maps_file = os.path.join(self.project_root, 'sdk', 'client', 'sim_config', 'maps_config.json')
@@ -260,7 +269,7 @@ class UserControl:
     def save_Command(self, command, Duration, status="ok", notes=""):
         current_Date = time.asctime(time.localtime())
         ##This will save the command to the run file and close it after the command is saved
-        ##Open Commadn file(Create if it doesnt exist)
+        ##Open Command file(Create if it doesnt exist)
         with open(self.CommandFilePath, 'a') as f:
             writer = csv.writer(f)
             writer.writerow([current_Date, command, Duration, status, notes])
@@ -277,7 +286,7 @@ class UserControl:
                 telemetry_data['orientation']['x'],
                 telemetry_data['orientation']['y'],
                 telemetry_data['orientation']['z'],
-                self.collision,
+                self.collision_Count,
                 telemetry_data.get('front_range_cm', ""),
                 telemetry_data.get('bottom_range_cm', ""),
             ])
@@ -336,7 +345,114 @@ class UserControl:
             return 0
         return x / y
     
+    def parse_lidar_zones(self, points):
+        ##parse lidar points into zones
+        if points.shape[0] == 0 or self.latest_pose is None:
+            return None
+        
+        orient = self.latest_pose.get("orientation", {})
+        q = [orient.get("x",0), orient.get("y",0),
+             orient.get("z", 0), orient.get("w",1)]
+        
+        r = Rotation.from_quat(q)
+        world_points = r.apply(points)
+
+        x = world_points[:,0] #North/South
+        y = world_points[:,1] #East/West
+        z = world_points[:,2] #Up/Down
+
+        Horizontal_distance = np.sqrt(x**2 + y**2)
+        elevation_deg = np.degrees(np.arctan2(-z, Horizontal_distance))
+        FRONT_ANGLE = 30
+        
+        angle_deg =np.degrees(np.arctan2(y,x))
+
+        zones = {
+            "forward":world_points[(np.abs(angle_deg)< FRONT_ANGLE) &(np.abs(elevation_deg) < 20)],
+            "backward":world_points[np.abs(angle_deg)> 150],
+            "right": world_points[(angle_deg > 30) & (angle_deg < 150)],
+            "left": world_points[(angle_deg < -30 ) & (angle_deg > -150)],
+            "above": world_points[z < 11],
+            "below": world_points[z >  1]
+        }
+
+        min_distances = {}
+        for zone_name, zone_points in zones.items():
+            if zone_points.shape[0] > 0:
+                dist = np.sqrt(
+                        zone_points[:,0]**2 + 
+                        zone_points[:,1]**2 + 
+                        zone_points[:,2]**2
+                    )
+                min_distances[zone_name] = float(np.min(dist))
+                
+            else:
+                min_distances[zone_name] = float('inf')
+
+        return min_distances
+    
+
+    async def Emergency_avoid( self ,northVelocity = 0,eastVelocity = 0,downVelocity = 0):
+        move_task = await self.drone.move_by_velocity_async(
+                    v_north=northVelocity, 
+                    v_east=eastVelocity, 
+                    v_down=downVelocity, 
+                    duration=1
+                )
+        await move_task
+
+    async def _avoid_obstacle(self):
+        print("Avoidance routine triggered")
+        if not self.takeOff: 
+            return
+
+        projectairsim_log().warning("Avoidance: Stopping Movement")
+        self.abort_mission = True
+        self.save_Event("avoidance_start", f"zones: {self.lidar_zones}" )
+
+        try:
+            await self.Emergency_avoid(northVelocity=0, eastVelocity=0, downVelocity=0)
+        except Exception as e:
+            projectairsim_log().error(f"Avoidance: failed to stop drone movement — {e}")
+            return  
+
+        await asyncio.sleep(0.5)
+        if self.lidar_zones is None:
+            return
+        
+        zones = self.lidar_zones
+        SAFE = 3.0
+
+        try:
+            if zones.get("right", 0) > SAFE:
+                projectairsim_log().info("AVOIDANCE: Path is clear on the right ")
+                await self.Emergency_avoid(eastVelocity=2.0,)
+        
+            elif zones.get("left", 0) > SAFE:
+                projectairsim_log().info("AVOIDANCE: Path is clear on the left ")
+                await self.Emergency_avoid(eastVelocity=-2.0)
+            
+            elif zones.get("above", 0) > SAFE:
+                projectairsim_log().info("AVOIDANCE: Path is clear on the above ")
+                await self.Emergency_avoid(downVelocity=-2.0)
+                
+            else:
+                projectairsim_log().warning("AVOIDANCE: No clear path detected, Emergency landing initiated.")
+                self.save_Event("avoidance_failure", "No clear path detected, initiating emergency landing.")
+                await self._emergency_land()
+        except Exception as e:
+            projectairsim_log().error(f"Avoidance: failed to move drone — {e}")
+            projectairsim_log().warning("AVOIDANCE: No clear path detected, Emergency landing initiated.")
+            self.save_Event(f"avoidance_failure", "failed to move drone — {e}, Initiating emergency landing.")
+            await self._emergency_land()
+
+        finally:
+            self.abort_mission = False
+            self.avoidance_active = False
+
+
     def lidar_callback(self, lidar_data):
+        AVOIDANCE_COOLDOWN = 3.0
         if lidar_data is None:
             return
         
@@ -352,6 +468,26 @@ class UserControl:
         
         points = np.reshape(raw,(-1,3))
         self.num_points += points.shape[0]
+
+        ##parseZones
+        self.lidar_zones = self.parse_lidar_zones(points)
+
+        if(self.lidar_zones and self.takeOff):
+            forward_dist = self.lidar_zones.get("forward", float('inf'))
+            if forward_dist < self.Obstacle_detection_threshold and not self.avoidance_active :
+                if (time.time() - self.last_avoidance_time) < AVOIDANCE_COOLDOWN:
+                    return
+                print(self.last_avoidance_time)
+                self.last_avoidance_time = time.time()
+                projectairsim_log().warning(f"Obstacle detected within {forward_dist:.2f} meters ahead - triggering avoidance.")
+                self.save_Event('Obstacle_Detected', f"Forward obstacle at {forward_dist:.2f} m")
+                self.avoidance_active = True
+                if hasattr(self, "Lidar_loop"):
+                    self.Lidar_loop.call_soon_threadsafe(
+                        lambda: asyncio.run_coroutine_threadsafe(self._avoid_obstacle(), self.Lidar_loop)
+                    )
+                # loop = asyncio.get_event_loop()
+                # loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._avoid_obstacle()))
         elapsed = time.time() - self.start_time
         # projectairsim_log().info(
         #     f"Received {points.shape[0]} Points | "
@@ -367,14 +503,25 @@ class UserControl:
     def detect_Obstacle(points, threshold = 5.0):
         distances = np.linalg.norm(points, axis=1)
         return np.any(distances < threshold)
+    
+
     async def move_Drone(self, downVelocity = 0, northVelocity = 0, eastVelocity = 0, duration=5.0):
-        move_down_task = await self.drone.move_by_velocity_async(
-                            v_north=northVelocity, 
-                            v_east=eastVelocity, 
-                            v_down=downVelocity, 
-                            duration=duration
-                        )
-        await move_down_task
+        for _ in range(int(duration*10)):
+            if self.abort_mission == True:
+                break
+            
+            if self.latest_pose > self.Kill_z_up:
+                projectairsim_log().warning("Drone exceeded safe height. Stopping and landing drone.")
+                self._emergency_land()
+                break
+            
+            move_task = await self.drone.move_by_velocity_async(
+                        v_north=northVelocity, 
+                        v_east=eastVelocity, 
+                        v_down=downVelocity, 
+                        duration=0.1
+                    )
+            await move_task
     
     async def commandParse(self, com, dur):
         ## Commands to be implemented "Forward, backward, left, up, down, right, yaw_left, yaw_right, hover, pitch_foward, pitch_back, roll_left, roll_right"
@@ -394,12 +541,9 @@ class UserControl:
                         projectairsim_log().info("takeoff_async: starting")
                         takeoff_task = await self.drone.takeoff_async()
                         await takeoff_task
-                        self.timer_thread.start()
-                        print("Lidar Started: ", self.timer_thread.is_alive(),
-                              "\nTime: ", time.time() - self.start_time)
-                        
                         projectairsim_log().info("takeoff_async: completed")
                         self.takeOff = True
+                        self.timer_thread.start()
                         await self.statePoll(1)
                         # save after success so we know the command completed
                         self.save_Command(com, dur, status="ok", notes="")
@@ -482,7 +626,7 @@ class UserControl:
                         projectairsim_log().info("Move-Right Completed")
                     elif com == "Up":
                         projectairsim_log().info("Move-Up Invoked")
-                        self.move_Drone(downVelocity=-velocity, duration=dur)
+                        await self.move_Drone(downVelocity=-velocity, duration=dur)
                         projectairsim_log().info("Move-Up Completed")
                     elif com == "Down":
                         projectairsim_log().info("Move-Down Invoked")
@@ -505,25 +649,28 @@ class UserControl:
                 projectairsim_log().info("Square flight completed.")
                 await self.statePoll(1)
                 self.save_Command(com, dur, status="ok", notes="")
-                
-    def _on_collision(self, collision):
-        if not collision.get("has_collided", False):
-            return
-        
-        object_name = collision.get("object_name", "").lower()
-        position = collision.get("position", {})
+    
+    def _out_of_bounds(self):
+        pass
 
-        if object_name in self.safeCollisionObjects:
-            return
+    def _on_collision(self, collision):
         if not self.takeOff:
             return
-        projectairsim_log().warning(f"Collision detected with object: {object_name} at position: {position}. Initiating emergency landing.")
+        
         self.collision = True
-        self.save_Event("collision", f"object:{object_name},position:{position}")
-       
-        loop = asyncio.get_event_loop()
-        loop.call_soon_threadsafe(
-            lambda:asyncio.ensure_future(self._emergency_land()))
+        self.collision_Count += 1
+        self.collision_info = collision
+        self.Collision_info = collision
+        projectairsim_log().warning(f"Collision Detected! count:{self.collision_Count}. Emergency landing")
+        self.save_Event("Collision", f"Collision Info: {self.collision_info}")
+        if hasattr(self,"Lidar_loop"):
+            asyncio.run_coroutine_threadsafe(
+              self._emergency_land(),
+              self.Lidar_loop  
+            )
+        
+
+        
 
     async def _emergency_land(self):
         if not self.takeOff:
@@ -533,18 +680,11 @@ class UserControl:
         
         # Stop all movement first
         try:
-            stop_task = await self.drone.move_by_velocity_async(
-                v_north=0.0, v_east=0.0, v_down=0.0, duration=0.1
-            )
-            await stop_task
-        except Exception as e:
-            projectairsim_log().error(f"Failed to stop movement: {e}")
-
-        # Then land
-        try:
-            land_task = await self.drone.land_async()
-            await land_task
             self.takeOff = False
+            await self.move_Drone(downVelocity = 0, northVelocity = 0, eastVelocity = 0, duration=0)
+        # Then land
+            await self.drone.land_async()
+            
             projectairsim_log().info("Emergency land complete.")
         except Exception as e:
             projectairsim_log().error(f"Emergency land failed: {e}")     
@@ -561,6 +701,15 @@ class UserControl:
                 front_range_cm = self._range_to_cm(front_range_m)
                 bottom_range_cm = self._range_to_cm(bottom_range_m)
                 z = pos.get("z", 0)
+            
+                if self.lidar_zones is not None:
+                    fwd = self.lidar_zones.get("forward", float('inf'))
+                    rgt = self.lidar_zones.get("right", float('inf'))
+                    lft = self.lidar_zones.get("left", float('inf'))
+                    abv = self.lidar_zones.get("above", float('inf'))
+                    blw = self.lidar_zones.get("below", float('inf'))
+                else:
+                    fwd = rgt = lft = abv = blw = float('inf')
                 if z < self.Kill_z_up or z > self.kill_z_down:
                     projectairsim_log().warning(f"Drone has exceeded safe altitude limits (z={z:.3f}). Initiating emergency landing.")
                     try:
@@ -579,15 +728,24 @@ class UserControl:
                     f"X: {orientation.get('x', 0):.3f}, "
                     f"Y: {orientation.get('y', 0):.3f}, "
                     f"Z: {orientation.get('z', 0):.3f}\n"
-                    f"  Range -> Front: {front_range_cm if front_range_cm != '' else 'n/a'} cm, "
-                    f"Bottom: {bottom_range_cm if bottom_range_cm != '' else 'n/a'} cm"
+                    f"Lidar Zones -> Forward:{fwd:.2f}m, "
+                    f"Right :{rgt:.2f}m, "
+                    f"Left  :{lft:.2f}m, "
+                    f"Above :{abv:.2f}m, "
+                    f"Below :{blw:.2f}m\n"
             )
                 TelemetryData = {
                     "timestamp": time.asctime(time.localtime()),
                     "position": pos,
                     "orientation": orientation,
-                    "front_range_cm": front_range_cm,
-                    "bottom_range_cm": bottom_range_cm,
+                    "right": rgt if rgt != float('inf') else None,
+                    "left": lft if lft != float('inf') else None,
+                    "forward": fwd if fwd != float('inf') else None,
+                    "above": abv if abv != float('inf') else None,
+                    "below": blw if blw != float('inf') else None,
+                    "collision": self.collision,
+                    "front_range_cm": front_range_cm if front_range_cm != float('inf') else None,
+                    "bottom_range_cm": bottom_range_cm if bottom_range_cm != float('inf') else None,
                 }
                 self.save_Telemetry(TelemetryData)
             else:
