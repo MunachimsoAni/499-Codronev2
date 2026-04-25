@@ -61,6 +61,7 @@ class UserControl:
         ##Drone Data
         self.latest_pose = None
         self.collision = False
+        self.out_of_bounds = False
         self.collision_Count = 0
         self.collision_objects = []
         
@@ -158,6 +159,7 @@ class UserControl:
         projectairsim_log().info(f"Connected to AirSim with run number: {self.runNumber}")    
         self.drone.enable_api_control()
         self.drone.arm()
+        self.out_of_bounds = False
         self._ensure_log_headers()
         self._write_run_header()
         self._write_run_metadata("connected")
@@ -334,6 +336,7 @@ class UserControl:
             self.drone.arm()
             self.takeOff = False
             self.collision = False
+            self.out_of_bounds = False
             self.latest_pose = None
             projectairsim_log().info("resetSimulator: drone re-initialized. Ready to fly.")
         except Exception as e:
@@ -651,7 +654,12 @@ class UserControl:
                 self.save_Command(com, dur, status="ok", notes="")
     
     def _out_of_bounds(self):
-        pass
+        if self.latest_pose is None:
+            return False
+
+        pos = self.latest_pose.get("position", {})
+        z = pos.get("z", 0)
+        return z < self.Kill_z_up or z > self.kill_z_down
 
     def _on_collision(self, collision):
         if not self.takeOff:
@@ -711,7 +719,9 @@ class UserControl:
                 else:
                     fwd = rgt = lft = abv = blw = float('inf')
                 if z < self.Kill_z_up or z > self.kill_z_down:
+                    self.out_of_bounds = True
                     projectairsim_log().warning(f"Drone has exceeded safe altitude limits (z={z:.3f}). Initiating emergency landing.")
+                    self.save_Event("out_of_bounds", f"z:{z:.3f},limits:[{self.Kill_z_up},{self.kill_z_down}]")
                     try:
                         land_task = await self.drone.land_async()
                         await land_task
