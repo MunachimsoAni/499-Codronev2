@@ -97,6 +97,7 @@ class UserControl:
     def timer_callback(self):
         if (time.time() - self.start_time) > self.duration:
             self.is_timer_thread_active = False
+
     def connect(self):
         try:
             self._load_maps_config()
@@ -654,12 +655,7 @@ class UserControl:
                 self.save_Command(com, dur, status="ok", notes="")
     
     def _out_of_bounds(self):
-        if self.latest_pose is None:
-            return False
-
-        pos = self.latest_pose.get("position", {})
-        z = pos.get("z", 0)
-        return z < self.Kill_z_up or z > self.kill_z_down
+        pass
 
     def _on_collision(self, collision):
         if not self.takeOff:
